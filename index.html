@@ -31,6 +31,11 @@
   .tips { display: grid; gap: 8px; margin-top: 8px; }
   .tip { display: grid; grid-template-columns: minmax(80px, max-content) 1fr; gap: 14px; align-items: baseline; font-size: 17px; }
   .tip b { font-size: 19px; }
+  .spk-stars { display: grid; gap: 2px; margin: 4px 0 8px; }
+  .spk-stars div { display: grid; grid-template-columns: 76px auto; align-items: center; font-size: 14px; }
+  .spk-stars span { color: #6b7280; }
+  .spk-stars b { font-size: 17px; letter-spacing: 2px; color: #d9dce1; font-weight: 400; line-height: 1.2; }
+  .spk-stars b i { font-style: normal; color: #f2b01e; }
   .fb { border-left: 4px solid var(--green); padding: 8px 14px; margin: 12px 0; background: #f6f9f7; border-radius: 0 10px 10px 0; }
   .fb h3 { font-size: 13px; color: var(--sub); margin: 0 0 4px; font-weight: 600; }
   .fb p { margin: 5px 0; font-size: 17px; word-break: keep-all; }
@@ -89,7 +94,13 @@ function recStop() {
 }
 const fmt = x => Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0');
 const tipRows = fix => (fix || []).map(x => { const m = String(x).match(/^([^:]{1,30}):\s*(.+)$/); return '<div class="tip">' + (m ? '<b>' + esc(m[1]) + '</b><span>' + esc(m[2]) + '</span>' : '<span>' + esc(x) + '</span>') + '</div>'; }).join('');
-const fbBox = (fb, n) => !fb ? '' : '<div class="fb"><h3>' + n + '번째 녹음</h3>' + (fb.good ? '<p class="good">' + esc(fb.good) + '</p>' : '') +
+/** 별점: 항목마다 한 줄 (발음 ★★★★☆) */
+function spkStars(sc) {
+  if (!sc) return '';
+  return '<div class="spk-stars">' + [['pron', '발음'], ['fluency', '유창성'], ['voice', '목소리'], ['natural', '자연스러움']].map(x => { const n = Math.max(0, Math.min(5, Number(sc[x[0]]) || 0));
+    return '<div><span>' + x[1] + '</span><b><i>' + '★'.repeat(n) + '</i>' + '★'.repeat(5 - n) + '</b></div>'; }).join('') + '</div>';
+}
+const fbBox = (fb, n) => !fb ? '' : '<div class="fb"><h3>' + n + '번째 녹음</h3>' + spkStars(fb.scores) + (fb.good ? '<p class="good">' + esc(fb.good) + '</p>' : '') +
   (fb.fix && fb.fix.length ? '<div class="tips">' + tipRows(fb.fix) + '</div>' : '') + '</div>';
 function finished() { return Q.c ? !!P.done : P.tries >= 2; }
 function draw(state, msg) {
@@ -122,7 +133,7 @@ function draw(state, msg) {
     const fr = new FileReader();
     fr.onload = () => api({ api: 'speakSubmit', t: Q.t, k: Q.k, c: Q.c || '', audio: fr.result, meta: { dur: rec.dur, speech: rec.speech } }).then(r => {
       if (!r.ok) { rec = null; return draw('idle', '목소리가 잘 안 들렸어요' + (r.why ? ' (' + r.why + ')' : '') + '. 조용한 곳에서 휴대폰을 입 가까이 대고 다시 녹음해 주세요.'); }
-      const fb = { good: r.good, fix: r.fix, words: r.words };
+      const fb = { good: r.good, fix: r.fix, words: r.words, scores: r.scores };
       if (r.second) { P.fb2 = fb; P.tries = 2; } else { P.fb1 = fb; P.tries = 1; }
       if (Q.c) P.done = !!r.done;
       rec = null; draw('idle');
