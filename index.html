@@ -39,6 +39,11 @@
   .coupon, .next { margin: 14px 0; padding: 14px 16px; border-radius: 10px; line-height: 1.6; }
   .coupon { background: #fff7e0; border: 1px solid #f2d27a; } .next { background: #f4f6f8; border: 1px solid #e5e7eb; }
   .coupon p, .next p { margin: 4px 0 0; }
+  .wbar { display: flex; justify-content: space-between; color: #6b7280; font-size: 14px; margin: 6px 0; }
+  .wcard { text-align: center; padding: 22px 12px 16px; border: 1px solid #e5e7eb; border-radius: 14px; margin: 6px 0 12px; }
+  .wen { font-size: 34px; font-weight: 800; letter-spacing: .5px; } .wko { color: #6b7280; margin: 4px 0 12px; font-size: 16px; }
+  .witems { display: grid; gap: 4px; margin-top: 8px; } .witems div { display: grid; grid-template-columns: minmax(90px, max-content) 1fr; gap: 12px; font-size: 16px; }
+  .witems .ok span { color: #2f7d4f; } .witems .no span { color: #b4561b; }
   .fb { border-left: 4px solid var(--green); padding: 8px 14px; margin: 12px 0; background: #f6f9f7; border-radius: 0 10px 10px 0; }
   .fb h3 { font-size: 13px; color: var(--sub); margin: 0 0 4px; font-weight: 600; }
   .fb p { margin: 5px 0; font-size: 17px; word-break: keep-all; }
@@ -108,7 +113,74 @@ function spkStars(sc) {
 }
 const cnt = () => P.n != null ? P.n : P.tries;
 const fbBox = (fb, n) => !fb ? '' : '<div class="fb"><h3>' + n + '번째 녹음' + (P.max > 2 ? (n >= P.max ? ' (최종)' : ' (연습)') : '') + '</h3>' + spkStars(fb.scores) + (fb.good ? '<p class="good">' + esc(fb.good) + '</p>' : '') +
-  (fb.fix && fb.fix.length ? '<div class="tips">' + tipRows(fb.fix) + '</div>' : '') + '</div>';
+  (fb.items && fb.items.length ? '<div class="witems">' + fb.items.map(x => '<div class="' + (x.ok ? 'ok' : 'no') + '"><b>' + esc(x.w) + '</b><span>' + (x.ok ? '잘했어요' : esc(x.tip || '한 번 더 또박또박')) + '</span></div>').join('') + '</div>'
+    : fb.fix && fb.fix.length ? '<div class="tips">' + tipRows(fb.fix) + '</div>' : '') + '</div>';
+/**
+ * 단어 과제: 단어마다 따로 녹음 (2026-12-02). [듣기]로 소리를 듣고 → 녹음 → 다음 단어. 마지막에 한 번에 보내면 단어마다 피드백
+ */
+const W = { i: 0, clips: [] };
+const SAY = {};
+function say(en) {
+  const dev = () => { try { const u = new SpeechSynthesisUtterance(en); u.lang = 'en-US'; u.rate = 0.85; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} };
+  const play = url => { try { if (SAY._a) SAY._a.pause(); SAY._a = new Audio(url); SAY._a.play().catch(dev); } catch (e) { dev(); } };
+  if (SAY[en]) return play(SAY[en]);
+  api({ api: 'wordAudio', t: Q.t, w: en }).then(u => { if (!u) return dev(); SAY[en] = u; play(u); }).catch(dev);
+}
+async function mergeWav(blobs) {
+  const R = 16000, gap = new Uint8Array(Math.round(R * 0.4) * 2), parts = [];
+  for (const b of blobs) { const buf = new Uint8Array(await b.arrayBuffer()); parts.push(buf.subarray(44)); parts.push(gap); }
+  const n = parts.reduce((a, x) => a + x.length, 0), out = new Uint8Array(44 + n), v = new DataView(out.buffer), w = (p, t) => { for (let i = 0; i < t.length; i++) v.setUint8(p + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, R, true); v.setUint32(28, R * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n, true);
+  let o = 44; parts.forEach(x => { out.set(x, o); o += x.length; });
+  return new Blob([out], { type: 'audio/wav' });
+}
+const toUrl = b => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(b); });
+function drawWords(h, state, msg) {
+  const words = K.words || [], N = words.length, i = Math.min(W.i, N - 1), w = words[i] || {}, clip = W.clips[i];
+  const how = Q.c === 'spell' ? '글자를 하나씩 말하고 마지막에 단어를 읽어요. (s q u i d, squid)' : '[듣기]로 소리를 듣고 똑같이 읽어 봐요.';
+  h += '<div class="wbar"><span>' + (i + 1) + ' / ' + N + '번째 단어</span><span>' + W.clips.filter(Boolean).length + '개 녹음함</span></div>' +
+    '<div class="wcard"><div class="wen">' + esc(w.en) + '</div><div class="wko">' + esc(w.ko) + '</div><button class="ghost" id="wsay">듣기</button></div>';
+  if (state === 'send') h += '<p class="wait">듣고 있어요. 잠깐만 기다려 주세요…</p>';
+  else if (state === 'rec') h += '<div class="rec"><span class="dot"></span><b id="time">0:00</b><div class="meter"><i id="lv"></i></div></div><div class="btns"><button id="wstop">다 했어요</button></div>';
+  else {
+    h += (msg ? '<p class="warn">' + esc(msg) + '</p>' : '') + (clip ? '<audio controls src="' + URL.createObjectURL(clip.blob) + '"></audio>' : '') +
+      '<div class="btns">' + (i > 0 ? '<button class="ghost" id="wprev">이전</button>' : '') + '<button class="' + (clip ? 'ghost' : '') + '" id="wrec">' + (clip ? '다시 녹음' : '녹음') + '</button>' +
+      (clip ? (i < N - 1 ? '<button id="wnext">다음 단어</button>' : '') : '') + '</div>' +
+      (W.clips.filter(Boolean).length === N ? '<div class="btns"><button id="wsend">' + N + '개 다 보내기</button></div>' : '') +
+      '<p class="hint">' + how + '</p>';
+  }
+  $('#app').innerHTML = h;
+  if ($('#wsay')) $('#wsay').onclick = () => say(w.en);
+  if ($('#wprev')) $('#wprev').onclick = () => { W.i = i - 1; draw('idle'); };
+  if ($('#wnext')) $('#wnext').onclick = () => { W.i = i + 1; draw('idle'); };
+  if ($('#wrec')) $('#wrec').onclick = async () => {
+    try { await recStart(lv => { const el = $('#lv'); if (el) el.style.width = Math.min(100, lv * 400) + '%'; }); }
+    catch (e) { return draw('idle', '마이크를 쓸 수 없어요. 주소창 옆 자물쇠나 설정에서 이 페이지의 마이크를 허용해 주세요.'); }
+    draw('rec');
+    timer = setInterval(() => { const s2 = Math.floor((Date.now() - REC.t0) / 1000), el = $('#time'); if (el) el.textContent = fmt(s2); if (s2 >= 40) { clearInterval(timer); const r = recStop(); if (r) W.clips[i] = { w: w.en, blob: r.blob, dur: r.dur }; draw('idle'); } }, 250);
+  };
+  if ($('#wstop')) $('#wstop').onclick = () => {
+    clearInterval(timer); const r = recStop();
+    if (!r || r.dur < 0.6 || !r.speech) return draw('idle', '소리가 잘 안 들렸어요. 다시 녹음해 주세요.');
+    W.clips[i] = { w: w.en, blob: r.blob, dur: r.dur };
+    if (i < N - 1 && !W.clips[i + 1]) W.i = i + 1;   // 바로 다음 단어로
+    draw('idle');
+  };
+  if ($('#wsend')) $('#wsend').onclick = async () => {
+    draw('send');
+    try {
+      const merged = await mergeWav(W.clips.map(c => c.blob)), audio = await toUrl(merged), clips = [];
+      for (const c of W.clips) clips.push({ w: c.w, audio: await toUrl(c.blob) });
+      const r = await api({ api: 'speakSubmit', t: Q.t, k: Q.k, c: Q.c, audio: audio, clips: clips, meta: { dur: W.clips.reduce((a, c) => a + c.dur, 0), speech: W.clips.reduce((a, c) => a + c.dur, 0) } });
+      if (!r.ok) return draw('idle', '목소리가 잘 안 들렸어요' + (r.why ? ' (' + r.why + ')' : '') + '. 조용한 곳에서 다시 녹음해 주세요.');
+      const fb = { good: r.good, fix: r.fix, words: r.words, scores: r.scores, items: r.items };
+      if (r.n) { P.max = r.max; P.fb2 = fb; if (r.n === 1) P.fb1 = fb; P.tries = r.n; } else if (r.second) { P.fb2 = fb; P.tries = 2; } else { P.fb1 = fb; P.tries = 1; }
+      P.done = !!r.done; W.i = 0; W.clips = [];
+      draw('idle');
+    } catch (e) { draw('idle', e.message); }
+  };
+}
 function finished() { return Q.c ? !!P.done : P.tries >= 2; }
 function draw(state, msg) {
   const how = Q.c === 'spell' ? '단어마다 한 글자씩 말하고 마지막에 단어를 읽어요. (s q u i d, squid)' : Q.c === 'pron' ? '위에서부터 차례로 단어를 하나씩 또박또박 읽어요. 4번까지는 연습, 5번째가 최종이에요.' : '조용한 곳에서 글을 소리 내어 끝까지 읽어요. 1, 2번은 연습, 3번째가 최종이에요.';
@@ -118,6 +190,7 @@ function draw(state, msg) {
     $('#app').innerHTML = h + (sc ? (all5 ? '<div class="coupon"><b>별 다섯 개를 모두 받았어요!</b><p>이 화면을 교무실 선생님께 보여 주고 뉴명성 쿠폰을 받아 가세요.</p></div>' : '<div class="next"><b>끝까지 잘했어요!</b><p>다음에는 별 다섯 개에 도전해 봐요. 모두 별 다섯 개를 받으면 뉴명성 쿠폰을 받을 수 있어요.</p></div>') : '') + '<p class="done">다 했어요. 정말 잘했어요!</p><div class="btns"><button class="ghost" id="redo">처음부터 다시 하기</button><button id="back">학습관리로 돌아가기</button></div>'; $('#back').onclick = back;
     $('#redo').onclick = () => { if (!confirm('처음부터 다시 할까요? 마지막(최종) 녹음 별점이 새로 바뀌어요.')) return;
       api({ api: 'speakRedo', t: Q.t, k: Q.k, c: Q.c || '' }).then(() => { Object.assign(P, { tries: 0, n: 0, done: false, fb1: null, fb2: null, max: Q.c ? P.max : 3 }); draw('idle'); }).catch(e => alert(e.message)); }; return; }
+  if (Q.c) return drawWords(h, state, msg);
   h += Q.c ? '<div class="words">' + (K.words || []).map(w => '<div><b>' + esc(w.en) + '</b><span>' + esc(w.ko) + '</span></div>').join('') + '</div>' : '<div class="text">' + esc(K.text).replace(/\n/g, '<br>') + '</div>';
   if (state === 'rec') h += '<div class="rec"><span class="dot"></span><b id="time">' + (K.limit ? '남은 시간 ' + fmt(K.limit) : '0:00') + '</b><div class="meter"><i id="lv"></i></div></div><div class="btns"><button id="stop">다 읽었어요</button></div>';
   else if (state === 'got') h += '<audio controls src="' + URL.createObjectURL(rec.blob) + '"></audio>' + (rec.quiet ? '<p class="warn">목소리가 작게 들려요. 휴대폰을 입 가까이 대고 다시 녹음하면 더 좋아요.</p>' : '') +
