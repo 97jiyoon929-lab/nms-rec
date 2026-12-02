@@ -50,6 +50,15 @@
   .fb .good { font-weight: 700; }
   audio { width: 100%; margin: 10px 0; }
   .done { text-align: center; font-size: 18px; margin: 18px 0 6px; }
+  .or-prog { display: flex; gap: 4px; margin: 8px 0 4px; } .or-prog i { flex: 1; height: 6px; border-radius: 3px; background: #e6e8eb; } .or-prog i.ok { background: var(--green); } .or-prog i.no { background: #e0a46a; } .or-prog i.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .or-step { color: var(--sub); font-size: 14px; margin: 8px 0 2px; }
+  .or-q { font-size: 20px; line-height: 1.6; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: #fbfbfa; margin: 8px 0 12px; word-break: keep-all; }
+  .or-q.big { font-size: 30px; font-weight: 800; text-align: center; }
+  .or-ask { font-size: 17px; margin: 6px 0 4px; word-break: keep-all; }
+  .or-res { border-radius: 12px; padding: 12px 16px; margin: 12px 0; word-break: keep-all; } .or-res.ok { background: #eef7f1; border: 1px solid #bfe0cb; } .or-res.no { background: #fff5ea; border: 1px solid #f0d0aa; }
+  .or-res p { margin: 4px 0 0; font-size: 16px; }
+  .or-sum { display: flex; gap: 28px; justify-content: center; margin: 16px 0; font-size: 17px; } .or-sum b { display: block; font-size: 24px; text-align: center; }
+  .or-st { color: #d9dce1; letter-spacing: 2px; } .or-st em { font-style: normal; color: #f2b01e; }
 </style>
 </head>
 <body>
@@ -225,8 +234,68 @@ function draw(state, msg) {
     fr.readAsDataURL(rec.blob);
   };
 }
+
+/* ───── 구술 (#t=&o=과제&p=지문) ───── */
+const OR_NM = { word: '단어 뜻', core: '핵심', story: '줄거리', trap: '틀린 문장' };
+let OD = null, OI = 0, ORES = null, OBUSY = false;
+function orNext(from) {
+  const S2 = OD.steps, n = S2.length;
+  for (let k = 1; k <= n; k++) { const i = (from + k) % n; if (!S2[i].r) return i; }
+  for (let k = 1; k <= n; k++) { const i = (from + k) % n, r = S2[i].r; if (r && !r.pass && (r.n || 0) < OD.tries && !OD.score.done) return i; }
+  return -1;
+}
+function orStars(n) { return '<span class="or-st"><em>' + '★'.repeat(n) + '</em>' + '★'.repeat(5 - n) + '</span>'; }
+function orDraw(msg) {
+  const d = OD, steps = d.steps;
+  let h = '<h1>' + esc(d.title) + '</h1><div class="sub">책을 펴 놓고 해도 괜찮아요. 대신 책 문장을 그대로 읽지 말고, 친구한테 설명하듯 내 말로 말해 주세요.</div>';
+  h += '<div class="or-prog">' + steps.map((x, i) => '<i class="' + (x.r && x.r.pass ? 'ok' : x.r ? 'no' : '') + (i === OI ? ' on' : '') + '"></i>').join('') + '</div>';
+  if (OI < 0) {
+    const sc = d.score;
+    h += '<div class="or-sum"><div>이해도<b>' + orStars(sc.stars) + '</b></div><div>단어<b>' + sc.words + ' / ' + sc.wordN + '</b></div></div>' +
+      '<p class="done">' + (sc.ok ? '이 지문은 완료예요. 잘했어요!' : sc.done ? '이 지문은 여기까지 할게요. 틀린 단어는 단어 복습에서 다시 볼 수 있어요.' : '별점 4개 이상, 핵심 통과, 단어 2개 이상이면 완료예요.') + '</p>' +
+      '<div class="btns"><button id="oBack">학습관리로 돌아가기</button></div>';
+    $('#app').innerHTML = h; $('#oBack').onclick = back; return;
+  }
+  const s2 = steps[OI], r = s2.r, left = r && !r.pass ? d.tries - (r.n || 0) : d.tries;
+  h += '<div class="or-step">' + (OI + 1) + ' / ' + steps.length + ', ' + OR_NM[s2.kind] + '</div>';
+  if (s2.q) h += '<div class="or-q' + (s2.kind === 'word' ? ' big' : '') + '">' + esc(s2.q) + '</div>';
+  h += '<p class="or-ask">' + esc(s2.ask) + '</p>';
+  if (ORES) h += '<div class="or-res ' + (ORES.pass ? 'ok' : 'no') + '"><b>' + (ORES.pass ? '통과' : '다시 해 봐요') + '</b><p>' + esc(ORES.fb || '') + '</p></div>';
+  if (msg) h += '<p class="warn">' + esc(msg) + '</p>';
+  if (OBUSY) h += '<p class="wait">듣고 있어요. 잠깐만 기다려 주세요…</p>';
+  else if (REC.on) h += '<div class="rec"><span class="dot"></span><b id="oT">0:00</b><div class="meter"><i id="oLv"></i></div></div><div class="btns"><button id="oStop">다 말했어요</button></div>';
+  else h += '<div class="btns">' + (s2.q ? '<button class="ghost" id="oSay">듣기</button>' : '') + '<button id="oGo">' + (ORES ? (ORES.pass || (s2.r && (s2.r.n || 0) >= d.tries) ? '다음' : '다시 녹음하기') : '녹음 시작') + '</button></div>' +
+    (!ORES && r && !r.pass ? '<p class="hint">남은 기회 ' + left + '번</p>' : '') + '<div class="btns"><button class="ghost" id="oOut">그만하고 나가기</button></div>';
+  $('#app').innerHTML = h;
+  if ($('#oSay')) $('#oSay').onclick = () => say(s2.q);
+  if ($('#oOut')) $('#oOut').onclick = back;
+  if ($('#oGo')) $('#oGo').onclick = async () => {
+    if (ORES) { if (ORES.pass || (s2.r && (s2.r.n || 0) >= d.tries)) { ORES = null; OI = orNext(OI); } else ORES = null; return orDraw(); }
+    try { await recStart(lv => { const el = $('#oLv'); if (el) el.style.width = Math.min(100, lv * 400) + '%'; }); }
+    catch (e) { return orDraw('마이크를 쓸 수 없어요. 마이크를 허용해 주세요.'); }
+    orDraw();
+    timer = setInterval(() => { const el = $('#oT'); if (el) el.textContent = fmt(Math.floor((Date.now() - REC.t0) / 1000)); if (Date.now() - REC.t0 > 180000 && $('#oStop')) $('#oStop').click(); }, 250);
+  };
+  if ($('#oStop')) $('#oStop').onclick = () => {
+    clearInterval(timer); const a = recStop();
+    if (!a || a.quiet || a.speech < 1) return orDraw('목소리가 잘 안 들렸어요. 휴대폰을 입 가까이 대고 다시 말해 볼까요?');
+    OBUSY = true; orDraw();
+    const fr = new FileReader();
+    fr.onload = () => api({ api: 'oralAnswer', t: Q.t, o: Q.o, p: Q.p, k: s2.k, audio: fr.result, meta: { dur: a.dur, speech: a.speech } }).then(x => {
+      OBUSY = false;
+      if (x.retry) return orDraw(x.why || '잘 안 들렸어요. 다시 말해 볼까요?');
+      s2.r = x.r; OD.score = x.score; ORES = x.r; orDraw();
+    }).catch(e => { OBUSY = false; orDraw(e.message); });
+    fr.readAsDataURL(a.blob);
+  };
+}
 function back() { try { window.close(); } catch (e) {} setTimeout(() => { location.href = API + '?k=' + encodeURIComponent(Q.t); }, 300); }
 (async () => {
+  if (Q.t && Q.o && Q.p) {
+    try { OD = await api({ api: 'oralOpen', t: Q.t, o: Q.o, p: Q.p }); OI = orNext(-1); orDraw(); }
+    catch (e) { $('#app').innerHTML = '<p class="warn">' + esc(e.message) + '</p>'; }
+    return;
+  }
   if (!Q.t || !Q.k) { $('#app').innerHTML = '<p class="warn">학습관리 앱에서 [녹음하러 가기]를 눌러 들어와 줘.</p>'; return; }
   try {
     const d = await api({ api: 'speakTask', t: Q.t, k: Q.k, c: Q.c || '' });
