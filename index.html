@@ -258,8 +258,9 @@ function orStart() {
   if (OD.steps.some(x => x.wait)) { $('#app').innerHTML = orHead() + '<p class="wait">채점하고 있어요. 조금 뒤에 다시 열어 주세요.</p><div class="btns"><button id="oBack">학습관리로 돌아가기</button></div>'; $('#oBack').onclick = back; return; }
   if (!TODO.length) { $('#app').innerHTML = orHead() + orSummary() + orResults() + '<div class="btns"><button id="oBack">학습관리로 돌아가기</button></div>'; $('#oBack').onclick = back; return; }
   const again = OD.steps.some(x => x.r);
+  const backNote = OD.back ? '<div class="or-res no"><b>선생님이 돌려보냈어요</b><p>' + esc(OD.back.note || '다시 해 주세요.') + '</p></div>' : '';
   $('#app').innerHTML = orHead() + '<div class="sub">책을 펴 놓고 해도 괜찮아요. 대신 책 문장을 그대로 읽지 말고, 친구한테 설명하듯 내 말로 말해 주세요.</div>' +
-    (again ? '<p class="or-ask">다시 할 문항이 ' + TODO.length + '개 있어요.</p>' + orResults() : '<p class="or-ask">문항 ' + TODO.length + '개를 차례로 녹음해요. 하나 말하고 나면 바로 다음으로 넘어가요. 채점은 다 끝난 뒤에 한꺼번에 해요.</p>') +
+    backNote + (again ? '<p class="or-ask">다시 할 문항이 ' + TODO.length + '개 있어요.</p>' + orResults() : '<p class="or-ask">문항 ' + TODO.length + '개를 차례로 녹음해요. 하나 말하고 나면 바로 다음으로 넘어가요. 채점은 다 끝난 뒤에 한꺼번에 해요.</p>') +
     '<div class="btns"><button id="oGo">시작하기</button></div>';
   $('#oGo').onclick = () => orStep();
 }
