@@ -109,14 +109,14 @@ function finished() { return Q.c ? !!P.done : P.tries >= 2; }
 function draw(state, msg) {
   const how = Q.c === 'spell' ? '단어마다 단어를 읽고, 한 글자씩 말하고, 다시 단어를 읽어요. (apple, a p p l e, apple)' : Q.c === 'pron' ? '위에서부터 차례로 단어를 하나씩 또박또박 읽어요.' : '조용한 곳에서 글을 소리 내어 끝까지 읽어요.';
   let h = '<h1>' + esc(K.title) + '</h1><div class="sub">' + (Q.c ? COURSE[Q.c] : '소리 내어 읽기') + (K.limit ? ', ' + (K.limit >= 60 ? Math.floor(K.limit / 60) + '분' + (K.limit % 60 ? ' ' + K.limit % 60 + '초' : '') : K.limit + '초') + ' 안에' : '') + '</div>';
-  h += fbBox(P.fb1, 1) + fbBox(P.fb2, 2);
+  h += P.max > 2 ? (P.tries ? fbBox(P.fb2 || P.fb1, P.tries) + '<p class="hint">' + Math.min(P.tries, P.max) + ' / ' + P.max + '번 녹음했어요.</p>' : '') : fbBox(P.fb1, 1) + fbBox(P.fb2, 2);
   if (finished()) { $('#app').innerHTML = h + '<p class="done">다 했어요. 정말 잘했어요!</p><div class="btns"><button id="back">학습관리로 돌아가기</button></div>'; $('#back').onclick = back; return; }
   h += Q.c ? '<div class="words">' + (K.words || []).map(w => '<div><b>' + esc(w.en) + '</b><span>' + esc(w.ko) + '</span></div>').join('') + '</div>' : '<div class="text">' + esc(K.text).replace(/\n/g, '<br>') + '</div>';
   if (state === 'rec') h += '<div class="rec"><span class="dot"></span><b id="time">' + (K.limit ? '남은 시간 ' + fmt(K.limit) : '0:00') + '</b><div class="meter"><i id="lv"></i></div></div><div class="btns"><button id="stop">다 읽었어요</button></div>';
   else if (state === 'got') h += '<audio controls src="' + URL.createObjectURL(rec.blob) + '"></audio>' + (rec.quiet ? '<p class="warn">목소리가 작게 들려요. 휴대폰을 입 가까이 대고 다시 녹음하면 더 좋아요.</p>' : '') +
     '<div class="btns"><button class="ghost" id="again">다시 녹음</button><button id="send">보내기</button></div>';
   else if (state === 'send') h += '<p class="wait">듣고 있어요. 잠깐만 기다려 주세요…</p>';
-  else h += (msg ? '<p class="warn">' + esc(msg) + '</p>' : '') + '<div class="btns"><button id="start">' + (P.tries ? '한 번 더 녹음하기' : '녹음 시작') + '</button></div><p class="hint">' + how + ' 다 하면 [다 읽었어요]를 눌러요.</p>';
+  else h += (msg ? '<p class="warn">' + esc(msg) + '</p>' : '') + '<div class="btns"><button id="start">' + (P.tries ? (P.max > 2 ? (P.tries + 1) + '번째 녹음하기' : '한 번 더 녹음하기') : '녹음 시작') + '</button></div><p class="hint">' + how + ' 다 하면 [다 읽었어요]를 눌러요.</p>';
   $('#app').innerHTML = h;
   if ($('#start')) $('#start').onclick = async () => {
     try { await recStart(lv => { const el = $('#lv'); if (el) el.style.width = Math.min(100, lv * 400) + '%'; }); }
@@ -137,7 +137,7 @@ function draw(state, msg) {
     fr.onload = () => api({ api: 'speakSubmit', t: Q.t, k: Q.k, c: Q.c || '', audio: fr.result, meta: { dur: rec.dur, speech: rec.speech } }).then(r => {
       if (!r.ok) { rec = null; return draw('idle', '목소리가 잘 안 들렸어요' + (r.why ? ' (' + r.why + ')' : '') + '. 조용한 곳에서 휴대폰을 입 가까이 대고 다시 녹음해 주세요.'); }
       const fb = { good: r.good, fix: r.fix, words: r.words, scores: r.scores };
-      if (r.second) { P.fb2 = fb; P.tries = 2; } else { P.fb1 = fb; P.tries = 1; }
+      if (r.n) { P.tries = r.n; P.fb2 = fb; if (r.n === 1) P.fb1 = fb; } else if (r.second) { P.fb2 = fb; P.tries = 2; } else { P.fb1 = fb; P.tries = 1; }
       if (Q.c) P.done = !!r.done;
       rec = null; draw('idle');
     }).catch(e => { draw('got'); alert(e.message); });
