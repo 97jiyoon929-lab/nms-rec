@@ -59,6 +59,7 @@
   .or-res p { margin: 4px 0 0; font-size: 16px; }
   .or-sum { display: flex; gap: 28px; justify-content: center; margin: 16px 0; font-size: 17px; } .or-sum b { display: block; font-size: 24px; text-align: center; }
   .or-st { color: #d9dce1; letter-spacing: 2px; } .or-st em { font-style: normal; color: #f2b01e; }
+  .or-hint { background: #fff8e8; border: 1px solid #f0dca8; border-radius: 10px; padding: 10px 14px; margin: 6px 0 10px; font-size: 16px; word-break: keep-all; }
 </style>
 </head>
 <body>
@@ -238,6 +239,7 @@ function draw(state, msg) {
 /* ───── 구술 (#t=&o=과제&p=지문): 녹음은 저장만 하고 바로 다음 문항, 다 하면 한꺼번에 채점 ───── */
 const OR_NM = { word: '단어 뜻', core: '핵심', story: '줄거리', trap: '틀린 문장' };
 let OD = null, TODO = [], TI = 0, UPS = [], OMSG = '';
+const HINT = {};
 function orTodo() {
   return OD.steps.filter(x => !x.wait && (!x.r || (!x.r.pass && (x.r.n || 0) < OD.tries && !OD.score.done)));
 }
@@ -277,12 +279,14 @@ function orStep() {
   let h = orHead() + '<div class="or-prog">' + TODO.map((x, i) => '<i class="' + (i < TI ? 'ok' : '') + (i === TI ? ' on' : '') + '"></i>').join('') + '</div>' +
     '<div class="or-step">' + (TI + 1) + ' / ' + TODO.length + ', ' + OR_NM[s2.kind] + '</div>' +
     (s2.q ? '<div class="or-q' + (s2.kind === 'word' ? ' big' : '') + '">' + esc(s2.q) + '</div>' : '') + '<p class="or-ask">' + esc(s2.ask) + '</p>' +
+    (s2.h && HINT[s2.k] ? '<div class="or-hint"><b>해석 힌트</b> ' + esc(s2.h) + '</div>' : '') +
     (s2.r && !s2.r.pass ? '<p class="hint">지난번: ' + esc(s2.r.fb || '') + '</p>' : '') + (OMSG ? '<p class="warn">' + esc(OMSG) + '</p>' : '');
   if (REC.on) h += '<div class="rec"><span class="dot"></span><b id="oT">0:00</b><div class="meter"><i id="oLv"></i></div></div><div class="btns"><button id="oStop">다 말했어요</button></div>';
-  else h += '<div class="btns">' + (s2.q ? '<button class="ghost" id="oSay">듣기</button>' : '') + '<button id="oRec">녹음 시작</button></div>' +
+  else h += '<div class="btns">' + (s2.q ? '<button class="ghost" id="oSay">듣기</button>' : '') + (s2.h && !HINT[s2.k] ? '<button class="ghost" id="oHint">힌트</button>' : '') + '<button id="oRec">녹음 시작</button></div>' +
     '<p class="hint">중간에 나가도 한 문항은 저장돼요. 다시 열면 남은 문항부터 해요.</p><div class="btns"><button class="ghost" id="oOut">나가기</button></div>';
   $('#app').innerHTML = h;
   if ($('#oSay')) $('#oSay').onclick = () => say(s2.q);
+  if ($('#oHint')) $('#oHint').onclick = () => { HINT[s2.k] = true; orStep(); };
   if ($('#oOut')) $('#oOut').onclick = async () => { $('#app').innerHTML = orHead() + '<p class="wait">저장하고 있어요…</p>'; await Promise.all(UPS); back(); };
   if ($('#oRec')) $('#oRec').onclick = async () => {
     OMSG = '';
@@ -295,7 +299,7 @@ function orStep() {
     clearInterval(timer); const a = recStop();
     if (!a || a.quiet || a.speech < 1) { OMSG = '목소리가 잘 안 들렸어요. 휴대폰을 입 가까이 대고 다시 말해 볼까요?'; return orStep(); }
     const fr = new FileReader();
-    UPS.push(new Promise(res => { fr.onload = () => api({ api: 'oralRecord', t: Q.t, o: Q.o, p: Q.p, k: s2.k, audio: fr.result, meta: { dur: a.dur, speech: a.speech } }).then(() => res(true)).catch(e => res(e.message)); fr.readAsDataURL(a.blob); }));
+    UPS.push(new Promise(res => { fr.onload = () => api({ api: 'oralRecord', t: Q.t, o: Q.o, p: Q.p, k: s2.k, audio: fr.result, meta: { dur: a.dur, speech: a.speech, hint: !!HINT[s2.k] } }).then(() => res(true)).catch(e => res(e.message)); fr.readAsDataURL(a.blob); }));
     TI++; orStep();
   };
 }
