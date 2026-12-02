@@ -315,7 +315,19 @@ async function load() {
   try { OD = await api({ api: 'oralOpen', t: Q.t, o: Q.o, p: Q.p }); orStart(); }
   catch (e) { $('#app').innerHTML = '<p class="warn">' + esc(e.message) + '</p>'; }
 }
-function back() { try { window.close(); } catch (e) {} setTimeout(() => { location.href = API + '?k=' + encodeURIComponent(Q.t); }, 300); }
+/** 학습관리로 돌아가기: 새 창이면 닫고, 닫히지 않으면(카톡 등 앱 안 브라우저) 뒤로 가기, 그래도 안 되면 안내와 링크 */
+function back() {
+  try { window.close(); } catch (e) {}
+  setTimeout(() => {
+    if (window.closed) return;
+    if (history.length > 1 && !Q.nb) { Q.nb = 1; try { history.back(); } catch (e) {} }
+    setTimeout(() => {
+      if (window.closed) return;
+      $('#app').innerHTML = '<p class="done">녹음은 다 저장됐어요.</p><p class="hint">이 창을 닫고 학습관리 화면으로 돌아가 주세요. 창이 안 닫히면 아래 버튼을 눌러요.</p>' +
+        '<div class="btns"><a href="' + API + '?k=' + encodeURIComponent(Q.t) + '" target="_top" style="display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:10px 20px;border-radius:12px;background:var(--ink);color:#fff;font-weight:700;text-decoration:none">학습관리 열기</a></div>';
+    }, 600);
+  }, 300);
+}
 (async () => {
   if (Q.t && Q.o && Q.p) {
     await load(); return;
