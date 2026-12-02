@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>녹음하기</title>
+<style>
+  :root { --ink:#16181d; --sub:#6c7078; --line:#e4e5e8; --green:#3b7a57; --orange:#b5651d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; color: var(--ink); background: #fff; line-height: 1.6; -webkit-text-size-adjust: 100%; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 22px 18px 60px; }
+  h1 { font-size: 22px; margin: 4px 0 2px; word-break: keep-all; }
+  .sub { color: var(--sub); font-size: 14px; margin-bottom: 14px; }
+  .text { font-size: 20px; line-height: 1.75; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: #fbfbfa; margin: 10px 0 16px; word-break: keep-all; }
+  .words { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: #fbfbfa; margin: 10px 0 16px; }
+  .words div { display: flex; gap: 10px; align-items: baseline; font-size: 18px; }
+  .words span { color: var(--sub); font-size: 14px; }
+  .btns { display: flex; gap: 10px; justify-content: center; margin: 14px 0 10px; }
+  button { font: inherit; font-size: 17px; font-weight: 700; min-height: 50px; min-width: 140px; padding: 10px 20px; border-radius: 12px; border: 1px solid var(--ink); background: var(--ink); color: #fff; cursor: pointer; }
+  button.ghost { background: #fff; color: var(--ink); border-color: #c9ccd2; }
+  button:disabled { opacity: .55; }
+  .rec { display: flex; align-items: center; gap: 12px; justify-content: center; margin: 12px 0 4px; font-size: 18px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #d64545; animation: b 1s infinite; }
+  @keyframes b { 50% { opacity: .25; } }
+  .meter { width: 160px; height: 7px; background: #eceae6; border-radius: 4px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--green); transition: width .1s; }
+  .hint { color: var(--sub); font-size: 15px; text-align: center; margin: 6px 0; word-break: keep-all; }
+  .warn { color: var(--orange); text-align: center; margin: 10px 0; word-break: keep-all; }
+  .wait { text-align: center; color: var(--sub); padding: 22px 0; font-size: 17px; }
+  .fb { border-left: 4px solid var(--green); padding: 8px 14px; margin: 12px 0; background: #f6f9f7; border-radius: 0 10px 10px 0; }
+  .fb h3 { font-size: 13px; color: var(--sub); margin: 0 0 4px; font-weight: 600; }
+  .fb p { margin: 5px 0; font-size: 17px; word-break: keep-all; }
+  .fb .good { font-weight: 700; }
+  audio { width: 100%; margin: 10px 0; }
+  .done { text-align: center; font-size: 18px; margin: 18px 0 6px; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="wait">불러오는 중…</p></div>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbx1HvEE8H4cDEUIWe9kOLlRndcRRXogSoLd96EcJwhOVLHfLyha7c9Xv0fTOO3qO1Xc/exec';
+const Q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const COURSE = { pron: '발음 연습', spell: '스펠링 소리 내어 읽기' };
+let K = null, P = null, rec = null, timer = 0;
+async function api(body) {
+  const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error === 'LOGIN_REQUIRED' ? '로그인이 풀렸어요. 학습관리 앱에서 다시 들어와 줘.' : j.error);
+  return j.data;
+}
+/* 녹음: 16kHz 모노 WAV */
+const REC = { on: false };
+async function recStart(onLevel) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === 'suspended') await ctx.resume();
+  const src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(4096, 1, 1), bufs = [];
+  node.onaudioprocess = e => { const d = e.inputBuffer.getChannelData(0); bufs.push(new Float32Array(d)); let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] * d[i]; onLevel && onLevel(Math.sqrt(s / (d.length / 4))); };
+  src.connect(node); node.connect(ctx.destination);
+  Object.assign(REC, { on: true, stream, ctx, src, node, bufs, rate: ctx.sampleRate, t0: Date.now() });
+}
+function recStop() {
+  if (!REC.on) return null;
+  REC.on = false;
+  try { REC.src.disconnect(); REC.node.disconnect(); } catch (e) {}
+  REC.stream.getTracks().forEach(t => t.stop());
+  try { REC.ctx.close(); } catch (e) {}
+  const len = REC.bufs.reduce((n, b) => n + b.length, 0), all = new Float32Array(len);
+  let o = 0; REC.bufs.forEach(b => { all.set(b, o); o += b.length; });
+  const R = 16000, step = REC.rate / R, n = Math.floor(len / step), pcm = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const a = Math.floor(i * step), z = Math.min(len, Math.floor((i + 1) * step)); let s = 0; for (let j = a; j < z; j++) s += all[j]; pcm[i] = z > a ? s / (z - a) : 0; }
+  const F = 320, rms = [];
+  for (let i = 0; i + F <= n; i += F) { let s = 0; for (let j = i; j < i + F; j++) s += pcm[j] * pcm[j]; rms.push(Math.sqrt(s / F)); }
+  const sorted = rms.slice().sort((a, b) => a - b), floor = sorted[Math.floor(sorted.length * 0.2)] || 0, peak = sorted[Math.floor(sorted.length * 0.98)] || 0;
+  const th = Math.max(0.012, floor * 3, peak * 0.12);
+  let first = -1, last = -1; rms.forEach((v, i) => { if (v > th) { if (first < 0) first = i; last = i; } });
+  const speech = first < 0 ? 0 : (last - first + 1) * F / R;
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), w = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, R, true); v.setUint32(28, R * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const x = Math.max(-1, Math.min(1, pcm[i])); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
+  return { blob: new Blob([buf], { type: 'audio/wav' }), dur: n / R, speech, quiet: peak < 0.03 };
+}
+const fmt = x => Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0');
+const fbBox = (fb, n) => !fb ? '' : '<div class="fb"><h3>' + n + '번째 녹음</h3>' + (fb.good ? '<p class="good">' + esc(fb.good) + '</p>' : '') +
+  (fb.fix || []).map(x => '<p>' + esc(x) + '</p>').join('') + (fb.words && fb.words.length ? '<p style="color:var(--sub);font-size:15px">다시 연습할 단어: ' + fb.words.map(esc).join(', ') + '</p>' : '') + '</div>';
+function finished() { return Q.c ? !!P.done : P.tries >= 2; }
+function draw(state, msg) {
+  const how = Q.c === 'spell' ? '단어마다 단어를 읽고, 한 글자씩 말하고, 다시 단어를 읽어 줘. (apple, a p p l e, apple)' : Q.c === 'pron' ? '위에서부터 차례로 단어를 하나씩 또박또박 읽어 줘.' : '조용한 곳에서 글을 소리 내어 끝까지 읽어 줘.';
+  let h = '<h1>' + esc(K.title) + '</h1><div class="sub">' + (Q.c ? COURSE[Q.c] : '소리 내어 읽기') + (K.limit ? ', ' + (K.limit >= 60 ? Math.floor(K.limit / 60) + '분' + (K.limit % 60 ? ' ' + K.limit % 60 + '초' : '') : K.limit + '초') + ' 안에' : '') + '</div>';
+  h += fbBox(P.fb1, 1) + fbBox(P.fb2, 2);
+  if (finished()) { $('#app').innerHTML = h + '<p class="done">다 했어. 정말 잘했어!</p><div class="btns"><button id="back">학습관리로 돌아가기</button></div>'; $('#back').onclick = back; return; }
+  h += Q.c ? '<div class="words">' + (K.words || []).map(w => '<div><b>' + esc(w.en) + '</b><span>' + esc(w.ko) + '</span></div>').join('') + '</div>' : '<div class="text">' + esc(K.text).replace(/\n/g, '<br>') + '</div>';
+  if (state === 'rec') h += '<div class="rec"><span class="dot"></span><b id="time">' + (K.limit ? '남은 시간 ' + fmt(K.limit) : '0:00') + '</b><div class="meter"><i id="lv"></i></div></div><div class="btns"><button id="stop">다 읽었어요</button></div>';
+  else if (state === 'got') h += '<audio controls src="' + URL.createObjectURL(rec.blob) + '"></audio>' + (rec.quiet ? '<p class="warn">목소리가 작게 들려요. 휴대폰을 입 가까이 대고 다시 녹음하면 더 좋아요.</p>' : '') +
+    '<div class="btns"><button class="ghost" id="again">다시 녹음</button><button id="send">보내기</button></div>';
+  else if (state === 'send') h += '<p class="wait">듣고 있어요. 잠깐만 기다려 줘…</p>';
+  else h += (msg ? '<p class="warn">' + esc(msg) + '</p>' : '') + '<div class="btns"><button id="start">' + (P.tries ? '한 번 더 녹음하기' : '녹음 시작') + '</button></div><p class="hint">' + how + ' 다 하면 [다 읽었어요]를 눌러.</p>';
+  $('#app').innerHTML = h;
+  if ($('#start')) $('#start').onclick = async () => {
+    try { await recStart(lv => { const el = $('#lv'); if (el) el.style.width = Math.min(100, lv * 400) + '%'; }); }
+    catch (e) { return draw('idle', '마이크를 쓸 수 없어요. 주소창 옆 자물쇠나 설정에서 이 페이지의 마이크를 허용해 줘.'); }
+    draw('rec');
+    const lim = K.limit || 180;
+    timer = setInterval(() => {
+      const s = Math.floor((Date.now() - REC.t0) / 1000), el = $('#time');
+      if (el) el.textContent = K.limit ? '남은 시간 ' + fmt(Math.max(0, lim - s)) : fmt(s);
+      if (s >= lim) { clearInterval(timer); if (K.limit) { recStop(); rec = null; draw('idle', '시간이 다 됐어. 시간 안에 끝까지 읽도록 처음부터 다시 해 보자.'); } else { rec = recStop(); draw('got'); } }
+    }, 250);
+  };
+  if ($('#stop')) $('#stop').onclick = () => { clearInterval(timer); rec = recStop(); if (!rec || rec.dur < 1.5) return draw('idle', '녹음이 너무 짧아요. 다시 해 줘.'); draw('got'); };
+  if ($('#again')) $('#again').onclick = () => { rec = null; draw('idle'); };
+  if ($('#send')) $('#send').onclick = () => {
+    draw('send');
+    const fr = new FileReader();
+    fr.onload = () => api({ api: 'speakSubmit', t: Q.t, k: Q.k, c: Q.c || '', audio: fr.result, meta: { dur: rec.dur, speech: rec.speech } }).then(r => {
+      if (!r.ok) { rec = null; return draw('idle', '목소리가 잘 안 들렸어요' + (r.why ? ' (' + r.why + ')' : '') + '. 조용한 곳에서 휴대폰을 입 가까이 대고 다시 녹음해 줘.'); }
+      const fb = { good: r.good, fix: r.fix, words: r.words };
+      if (r.second) { P.fb2 = fb; P.tries = 2; } else { P.fb1 = fb; P.tries = 1; }
+      if (Q.c) P.done = !!r.done;
+      rec = null; draw('idle');
+    }).catch(e => { draw('got'); alert(e.message); });
+    fr.readAsDataURL(rec.blob);
+  };
+}
+function back() { try { window.close(); } catch (e) {} setTimeout(() => { location.href = API + '?k=' + encodeURIComponent(Q.t); }, 300); }
+(async () => {
+  if (!Q.t || !Q.k) { $('#app').innerHTML = '<p class="warn">학습관리 앱에서 [녹음하러 가기]를 눌러 들어와 줘.</p>'; return; }
+  try {
+    const d = await api({ api: 'speakTask', t: Q.t, k: Q.k, c: Q.c || '' });
+    K = d.task; P = Q.c ? (K.prog || {})[Q.c] || { tries: 0 } : K;
+    draw('idle');
+  } catch (e) { $('#app').innerHTML = '<p class="warn">' + esc(e.message) + '</p>'; }
+})();
+</script>
+</body>
+</html>
