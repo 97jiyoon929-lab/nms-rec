@@ -36,6 +36,9 @@
   .spk-stars span { color: #6b7280; }
   .spk-stars b { font-size: 17px; letter-spacing: 2px; color: #d9dce1; font-weight: 400; line-height: 1.2; }
   .spk-stars b i { font-style: normal; color: #f2b01e; }
+  .coupon, .next { margin: 14px 0; padding: 14px 16px; border-radius: 10px; line-height: 1.6; }
+  .coupon { background: #fff7e0; border: 1px solid #f2d27a; } .next { background: #f4f6f8; border: 1px solid #e5e7eb; }
+  .coupon p, .next p { margin: 4px 0 0; }
   .fb { border-left: 4px solid var(--green); padding: 8px 14px; margin: 12px 0; background: #f6f9f7; border-radius: 0 10px 10px 0; }
   .fb h3 { font-size: 13px; color: var(--sub); margin: 0 0 4px; font-weight: 600; }
   .fb p { margin: 5px 0; font-size: 17px; word-break: keep-all; }
@@ -110,7 +113,8 @@ function draw(state, msg) {
   const how = Q.c === 'spell' ? '단어마다 단어를 읽고, 한 글자씩 말하고, 다시 단어를 읽어요. (apple, a p p l e, apple)' : Q.c === 'pron' ? '위에서부터 차례로 단어를 하나씩 또박또박 읽어요.' : '조용한 곳에서 글을 소리 내어 끝까지 읽어요.';
   let h = '<h1>' + esc(K.title) + '</h1><div class="sub">' + (Q.c ? COURSE[Q.c] : '소리 내어 읽기') + (K.limit ? ', ' + (K.limit >= 60 ? Math.floor(K.limit / 60) + '분' + (K.limit % 60 ? ' ' + K.limit % 60 + '초' : '') : K.limit + '초') + ' 안에' : '') + '</div>';
   h += P.max > 2 ? (P.tries ? fbBox(P.fb2 || P.fb1, P.tries) + '<p class="hint">' + Math.min(P.tries, P.max) + ' / ' + P.max + '번 녹음했어요.</p>' : '') : fbBox(P.fb1, 1) + fbBox(P.fb2, 2);
-  if (finished()) { $('#app').innerHTML = h + '<p class="done">다 했어요. 정말 잘했어요!</p><div class="btns"><button id="back">학습관리로 돌아가기</button></div>'; $('#back').onclick = back; return; }
+  if (finished()) { const f = P.fb2 || P.fb1, sc = f && f.scores, fl = sc ? (sc.natural ? Math.round(((+sc.fluency || 0) + (+sc.natural || 0)) / 2) : +sc.fluency || 0) : 0, all5 = sc && +sc.pron >= 5 && fl >= 5 && +sc.voice >= 5;
+    $('#app').innerHTML = h + (sc ? (all5 ? '<div class="coupon"><b>별 다섯 개를 모두 받았어요!</b><p>이 화면을 교무실 선생님께 보여 주고 뉴명성 쿠폰을 받아 가세요.</p></div>' : '<div class="next"><b>끝까지 잘했어요!</b><p>다음에는 별 다섯 개에 도전해 봐요. 모두 별 다섯 개를 받으면 뉴명성 쿠폰을 받을 수 있어요.</p></div>') : '') + '<p class="done">다 했어요. 정말 잘했어요!</p><div class="btns"><button id="back">학습관리로 돌아가기</button></div>'; $('#back').onclick = back; return; }
   h += Q.c ? '<div class="words">' + (K.words || []).map(w => '<div><b>' + esc(w.en) + '</b><span>' + esc(w.ko) + '</span></div>').join('') + '</div>' : '<div class="text">' + esc(K.text).replace(/\n/g, '<br>') + '</div>';
   if (state === 'rec') h += '<div class="rec"><span class="dot"></span><b id="time">' + (K.limit ? '남은 시간 ' + fmt(K.limit) : '0:00') + '</b><div class="meter"><i id="lv"></i></div></div><div class="btns"><button id="stop">다 읽었어요</button></div>';
   else if (state === 'got') h += '<audio controls src="' + URL.createObjectURL(rec.blob) + '"></audio>' + (rec.quiet ? '<p class="warn">목소리가 작게 들려요. 휴대폰을 입 가까이 대고 다시 녹음하면 더 좋아요.</p>' : '') +
