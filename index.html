@@ -253,13 +253,13 @@ function orResults() {
 /** 8문항 중 5개 함, Pass 4, Fail 1 */
 function orCount() {
   const S2 = OD.steps, did = S2.filter(x => x.r || x.wait).length; if (!did) return '';
-  const pass = S2.filter(x => x.r && x.r.pass && !x.wait).length, fail = S2.filter(x => x.r && !x.r.pass && !x.wait).length, wait = S2.filter(x => x.wait).length;
-  return '<p class="sub">' + S2.length + '문항 중 ' + did + '개 함, Pass ' + pass + ', Fail ' + fail + (wait ? ', 채점 중 ' + wait : '') + '</p>';
+  const wait = S2.filter(x => x.wait).length;
+  return '<p class="sub">' + S2.length + '문항 중 ' + did + '개 함' + (wait ? ', 채점 중 ' + wait : '') + '</p>';
 }
 function orSummary() {
   const sc = OD.score;
   return '<div class="or-sum"><div>이해도<b>' + orStars(sc.stars) + '</b></div><div>단어<b>' + sc.words + ' / ' + sc.wordN + '</b></div></div>' +
-    '<p class="done">' + (sc.ok ? '이 지문은 완료예요. 잘했어요!' : sc.done ? '이 지문은 여기까지 할게요. 틀린 단어는 단어 복습에서 다시 볼 수 있어요.' : '별점 4개 이상, 핵심 통과, 단어 2개 이상이면 완료예요.') + '</p>';
+    '<p class="done">' + (sc.ok ? '이 지문은 Pass예요.' : sc.done ? '이 지문은 Fail이에요. 선생님 확인 뒤 지문 전체를 다시 하게 될 수 있어요.' : '별점 4개 이상, 핵심 통과, 단어 2개 이상이면 Pass예요.') + '</p>';
 }
 function orStart() {
   TODO = orTodo(); TI = 0; UPS = [];
