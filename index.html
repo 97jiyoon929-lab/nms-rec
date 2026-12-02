@@ -97,7 +97,10 @@ const tipRows = fix => (fix || []).map(x => { const m = String(x).match(/^([^:]{
 /** 별점: 항목마다 한 줄 (발음 ★★★★☆) */
 function spkStars(sc) {
   if (!sc) return '';
-  return '<div class="spk-stars">' + [['pron', '발음'], ['fluency', '유창성'], ['voice', '목소리'], ['natural', '자연스러움']].map(x => { const n = Math.max(0, Math.min(5, Number(sc[x[0]]) || 0));
+  // 유창성 = 유창성과 자연스러움을 합친 것 (둘의 평균)
+  const fl = sc.natural ? Math.round(((Number(sc.fluency) || 0) + (Number(sc.natural) || 0)) / 2) : Number(sc.fluency) || 0;
+  const v = { pron: Number(sc.pron) || 0, fluency: fl, voice: Number(sc.voice) || 0 };
+  return '<div class="spk-stars">' + [['pron', '발음'], ['fluency', '유창성'], ['voice', '목소리']].map(x => { const n = Math.max(0, Math.min(5, v[x[0]]));
     return '<div><span>' + x[1] + '</span><b><i>' + '★'.repeat(n) + '</i>' + '★'.repeat(5 - n) + '</b></div>'; }).join('') + '</div>';
 }
 const fbBox = (fb, n) => !fb ? '' : '<div class="fb"><h3>' + n + '번째 녹음</h3>' + spkStars(fb.scores) + (fb.good ? '<p class="good">' + esc(fb.good) + '</p>' : '') +
