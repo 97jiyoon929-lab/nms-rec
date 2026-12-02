@@ -108,7 +108,7 @@ function draw(state, msg) {
     try { await recStart(lv => { const el = $('#lv'); if (el) el.style.width = Math.min(100, lv * 400) + '%'; }); }
     catch (e) { return draw('idle', '마이크를 쓸 수 없어요. 주소창 옆 자물쇠나 설정에서 이 페이지의 마이크를 허용해 주세요.'); }
     draw('rec');
-    const lim = K.limit || 180;
+    const lim = (Q.c ? 0 : K.limit) || 420;
     timer = setInterval(() => {
       const s = Math.floor((Date.now() - REC.t0) / 1000), el = $('#time');
       if (el) el.textContent = K.limit ? '남은 시간 ' + fmt(Math.max(0, lim - s)) : fmt(s);
@@ -135,7 +135,7 @@ function back() { try { window.close(); } catch (e) {} setTimeout(() => { locati
   if (!Q.t || !Q.k) { $('#app').innerHTML = '<p class="warn">학습관리 앱에서 [녹음하러 가기]를 눌러 들어와 줘.</p>'; return; }
   try {
     const d = await api({ api: 'speakTask', t: Q.t, k: Q.k, c: Q.c || '' });
-    K = d.task; P = Q.c ? (K.prog || {})[Q.c] || { tries: 0 } : K;
+    K = d.task; if (Q.c) K.limit = 0; P = Q.c ? (K.prog || {})[Q.c] || { tries: 0 } : K;
     draw('idle');
   } catch (e) { $('#app').innerHTML = '<p class="warn">' + esc(e.message) + '</p>'; }
 })();
