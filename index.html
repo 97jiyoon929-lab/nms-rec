@@ -28,6 +28,9 @@
   .hint { color: var(--sub); font-size: 15px; text-align: center; margin: 6px 0; word-break: keep-all; }
   .warn { color: var(--orange); text-align: center; margin: 10px 0; word-break: keep-all; }
   .wait { text-align: center; color: var(--sub); padding: 22px 0; font-size: 17px; }
+  .tips { display: grid; gap: 8px; margin-top: 8px; }
+  .tip { display: grid; grid-template-columns: minmax(80px, max-content) 1fr; gap: 14px; align-items: baseline; font-size: 17px; }
+  .tip b { font-size: 19px; }
   .fb { border-left: 4px solid var(--green); padding: 8px 14px; margin: 12px 0; background: #f6f9f7; border-radius: 0 10px 10px 0; }
   .fb h3 { font-size: 13px; color: var(--sub); margin: 0 0 4px; font-weight: 600; }
   .fb p { margin: 5px 0; font-size: 17px; word-break: keep-all; }
@@ -85,8 +88,9 @@ function recStop() {
   return { blob: new Blob([buf], { type: 'audio/wav' }), dur: n / R, speech, quiet: peak < 0.03 };
 }
 const fmt = x => Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0');
+const tipRows = fix => (fix || []).map(x => { const m = String(x).match(/^([^:]{1,30}):\s*(.+)$/); return '<div class="tip">' + (m ? '<b>' + esc(m[1]) + '</b><span>' + esc(m[2]) + '</span>' : '<span>' + esc(x) + '</span>') + '</div>'; }).join('');
 const fbBox = (fb, n) => !fb ? '' : '<div class="fb"><h3>' + n + '번째 녹음</h3>' + (fb.good ? '<p class="good">' + esc(fb.good) + '</p>' : '') +
-  (fb.fix || []).map(x => '<p>' + esc(x) + '</p>').join('') + (fb.words && fb.words.length ? '<p style="color:var(--sub);font-size:15px">다시 연습할 단어: ' + fb.words.map(esc).join(', ') + '</p>' : '') + '</div>';
+  (fb.fix && fb.fix.length ? '<div class="tips">' + tipRows(fb.fix) + '</div>' : '') + '</div>';
 function finished() { return Q.c ? !!P.done : P.tries >= 2; }
 function draw(state, msg) {
   const how = Q.c === 'spell' ? '단어마다 단어를 읽고, 한 글자씩 말하고, 다시 단어를 읽어 줘. (apple, a p p l e, apple)' : Q.c === 'pron' ? '위에서부터 차례로 단어를 하나씩 또박또박 읽어 줘.' : '조용한 곳에서 글을 소리 내어 끝까지 읽어 줘.';
