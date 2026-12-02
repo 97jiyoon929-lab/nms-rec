@@ -259,7 +259,7 @@ function orCount() {
 function orSummary() {
   const sc = OD.score;
   return '<div class="or-sum"><div>이해도<b>' + orStars(sc.stars) + '</b></div><div>단어<b>' + sc.words + ' / ' + sc.wordN + '</b></div></div>' +
-    '<p class="done">' + (sc.ok ? '이 지문은 Pass예요.' : sc.done ? '이 지문은 Fail이에요. 선생님 확인 뒤 지문 전체를 다시 하게 될 수 있어요.' : '별점 4개 이상, 핵심 통과, 단어 2개 이상이면 Pass예요.') + '</p>';
+    '<p class="done">' + (sc.ok ? '이 지문은 Pass예요.' : sc.done ? '이 지문은 Fail이에요. 선생님 확인 뒤 지문 전체를 다시 하게 될 수 있어요.' : '8문항 중 Fail이 2개까지면 Pass예요.') + '</p>';
 }
 function orStart() {
   TODO = orTodo(); TI = 0; UPS = [];
