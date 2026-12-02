@@ -246,7 +246,13 @@ function orHead() {
   return '<h1>' + esc(OD.title) + '</h1>';
 }
 function orResults() {
-  return OD.steps.filter(x => x.r).map(x => '<div class="or-res ' + (x.r.pass ? 'ok' : 'no') + '"><b>' + OR_NM[x.kind] + (x.q && x.kind === 'word' ? ' ' + esc(x.q) : '') + ', ' + (x.r.pass ? '통과' : '다시') + '</b><p>' + esc(x.r.fb || '') + '</p></div>').join('');
+  return OD.steps.filter(x => x.r).map(x => '<div class="or-res ' + (x.r.pass ? 'ok' : 'no') + '"><b>' + OR_NM[x.kind] + (x.q && x.kind === 'word' ? ' ' + esc(x.q) : '') + ', ' + (x.r.pass ? 'Pass' : 'Fail') + '</b><p>' + esc(x.r.fb || '') + '</p></div>').join('');
+}
+/** 8문항 중 5개 함, Pass 4, Fail 1 */
+function orCount() {
+  const S2 = OD.steps, did = S2.filter(x => x.r || x.wait).length; if (!did) return '';
+  const pass = S2.filter(x => x.r && x.r.pass && !x.wait).length, fail = S2.filter(x => x.r && !x.r.pass && !x.wait).length, wait = S2.filter(x => x.wait).length;
+  return '<p class="sub">' + S2.length + '문항 중 ' + did + '개 함, Pass ' + pass + ', Fail ' + fail + (wait ? ', 채점 중 ' + wait : '') + '</p>';
 }
 function orSummary() {
   const sc = OD.score;
@@ -255,12 +261,13 @@ function orSummary() {
 }
 function orStart() {
   TODO = orTodo(); TI = 0; UPS = [];
-  if (OD.steps.some(x => x.wait)) { $('#app').innerHTML = orHead() + '<p class="wait">채점하고 있어요. 조금 뒤에 다시 열어 주세요.</p><div class="btns"><button id="oBack">학습관리로 돌아가기</button></div>'; $('#oBack').onclick = back; return; }
-  if (!TODO.length) { $('#app').innerHTML = orHead() + orSummary() + orResults() + '<div class="btns"><button id="oBack">학습관리로 돌아가기</button></div>'; $('#oBack').onclick = back; return; }
+  const nWait = OD.steps.filter(x => x.wait).length;
+  if (!TODO.length && nWait) { $('#app').innerHTML = orHead() + orCount() + '<p class="wait">녹음은 다 했어요. 채점하고 있어요. 조금 뒤에 다시 열어 주세요.</p><div class="btns"><button id="oBack">학습관리로 돌아가기</button></div>'; $('#oBack').onclick = back; return; }
+  if (!TODO.length) { $('#app').innerHTML = orHead() + orCount() + orSummary() + orResults() + '<div class="btns"><button id="oBack">학습관리로 돌아가기</button></div>'; $('#oBack').onclick = back; return; }
   const again = OD.steps.some(x => x.r);
   const backNote = OD.back ? '<div class="or-res no"><b>선생님이 돌려보냈어요</b><p>' + esc(OD.back.note || '다시 해 주세요.') + '</p></div>' : '';
   $('#app').innerHTML = orHead() + '<div class="sub">책을 펴 놓고 해도 괜찮아요. 대신 책 문장을 그대로 읽지 말고, 친구한테 설명하듯 내 말로 말해 주세요.</div>' +
-    backNote + (again ? '<p class="or-ask">다시 할 문항이 ' + TODO.length + '개 있어요.</p>' + orResults() : '<p class="or-ask">문항 ' + TODO.length + '개를 차례로 녹음해요. 하나 말하고 나면 바로 다음으로 넘어가요. 채점은 다 끝난 뒤에 한꺼번에 해요.</p>') +
+    backNote + orCount() + (again ? '<p class="or-ask">남은 문항이 ' + TODO.length + '개 있어요. 한 문항은 넘어가고 남은 것만 해요.</p>' + orResults() : '<p class="or-ask">문항 ' + TODO.length + '개를 차례로 녹음해요. 하나 말하고 나면 바로 다음으로 넘어가요. 채점은 다 끝난 뒤에 한꺼번에 해요.</p>') +
     '<div class="btns"><button id="oGo">시작하기</button></div>';
   $('#oGo').onclick = () => orStep();
 }
@@ -272,9 +279,11 @@ function orStep() {
     (s2.q ? '<div class="or-q' + (s2.kind === 'word' ? ' big' : '') + '">' + esc(s2.q) + '</div>' : '') + '<p class="or-ask">' + esc(s2.ask) + '</p>' +
     (s2.r && !s2.r.pass ? '<p class="hint">지난번: ' + esc(s2.r.fb || '') + '</p>' : '') + (OMSG ? '<p class="warn">' + esc(OMSG) + '</p>' : '');
   if (REC.on) h += '<div class="rec"><span class="dot"></span><b id="oT">0:00</b><div class="meter"><i id="oLv"></i></div></div><div class="btns"><button id="oStop">다 말했어요</button></div>';
-  else h += '<div class="btns">' + (s2.q ? '<button class="ghost" id="oSay">듣기</button>' : '') + '<button id="oRec">녹음 시작</button></div>';
+  else h += '<div class="btns">' + (s2.q ? '<button class="ghost" id="oSay">듣기</button>' : '') + '<button id="oRec">녹음 시작</button></div>' +
+    '<p class="hint">중간에 나가도 한 문항은 저장돼요. 다시 열면 남은 문항부터 해요.</p><div class="btns"><button class="ghost" id="oOut">나가기</button></div>';
   $('#app').innerHTML = h;
   if ($('#oSay')) $('#oSay').onclick = () => say(s2.q);
+  if ($('#oOut')) $('#oOut').onclick = async () => { $('#app').innerHTML = orHead() + '<p class="wait">저장하고 있어요…</p>'; await Promise.all(UPS); back(); };
   if ($('#oRec')) $('#oRec').onclick = async () => {
     OMSG = '';
     try { await recStart(lv => { const el = $('#oLv'); if (el) el.style.width = Math.min(100, lv * 400) + '%'; }); }
