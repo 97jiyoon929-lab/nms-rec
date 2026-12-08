@@ -46,6 +46,9 @@
   .coupon p, .next p { margin: 4px 0 0; }
   .wbar { display: flex; justify-content: space-between; color: #6b7280; font-size: 14px; margin: 6px 0; }
   .wcard { text-align: center; padding: 22px 12px 16px; border: 1px solid #e5e7eb; border-radius: 14px; margin: 6px 0 12px; }
+  .spl { text-align: justify; word-break: keep-all; font-size: 16px; line-height: 1.7; padding: 12px 16px; border-radius: 12px; background: #f4f6f8; margin: 6px 0 10px; }
+  .spl b { white-space: nowrap; }
+  .wsp { font-size: 18px; color: #374151; margin: 2px 0 10px; letter-spacing: .5px; }
   .wen { font-size: 34px; font-weight: 800; letter-spacing: .5px; } .wko { color: #6b7280; margin: 4px 0 12px; font-size: 16px; }
   .witems { display: grid; gap: 4px; margin-top: 8px; } .witems div { display: grid; grid-template-columns: minmax(90px, max-content) 1fr; gap: 12px; font-size: 16px; }
   .witems .ok span { color: #2f7d4f; } .witems .no span { color: #b4561b; }
@@ -135,10 +138,15 @@ const fbBox = (fb, n) => !fb ? '' : '<div class="fb"><h3>' + n + '번째 녹음'
  */
 const W = { i: 0, clips: [] };
 const SAY = {};
+/** 스펠링 소리 내어 읽기 (2026-12-08): 화면에는 a-n-i-m-a-l, animal, 듣기는 A, N, I, M, A, L, animal */
+const spellShow = en => String(en).trim().split(/\s+/).map(x => x.split('').join('-')).join(' ') + ', ' + String(en).trim();
+const spellSay = en => String(en).trim().split(/\s+/).map(x => x.replace(/[^A-Za-z]/g, '').toUpperCase().split('').join(', ')).join(', ') + ', ' + String(en).trim();
+const SPELL_HOW = '알파벳을 한 글자씩 또박또박 말한 다음, 마지막에 단어를 한 번 읽어요. 예를 들어 animal이면 <b>a-n-i-m-a-l, animal</b> 이렇게 말하면 돼요. [듣기]를 누르면 이렇게 읽어 줘요.';
 function say(en) {
   const dev = () => { try { const u = new SpeechSynthesisUtterance(en); u.lang = 'en-US'; u.rate = 0.85; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} };
   const play = url => { try { if (SAY._a) SAY._a.pause(); SAY._a = new Audio(url); SAY._a.play().catch(dev); } catch (e) { dev(); } };
   if (SAY[en]) return play(SAY[en]);
+  if (en.length > 80) return dev();
   api({ api: 'wordAudio', t: Q.t, w: en }).then(u => { if (!u) return dev(); SAY[en] = u; play(u); }).catch(dev);
 }
 async function mergeWav(blobs) {
@@ -153,9 +161,10 @@ async function mergeWav(blobs) {
 const toUrl = b => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(b); });
 function drawWords(h, state, msg) {
   const words = K.words || [], N = words.length, i = Math.min(W.i, N - 1), w = words[i] || {}, clip = W.clips[i];
-  const how = Q.c === 'spell' ? '글자를 하나씩 말하고 마지막에 단어를 읽어요. (s q u i d, squid)' : '[듣기]로 소리를 듣고 똑같이 읽어 봐요.';
+  const sp = Q.c === 'spell', how = sp ? '' : '[듣기]로 소리를 듣고 똑같이 읽어 봐요.';
+  if (sp) h += '<div class="spl">' + SPELL_HOW + '</div>';
   h += '<div class="wbar"><span>' + (i + 1) + ' / ' + N + '번째 단어</span><span>' + W.clips.filter(Boolean).length + '개 녹음함</span></div>' +
-    '<div class="wcard"><div class="wen">' + esc(w.en) + '</div><div class="wko">' + esc(w.ko) + '</div><button class="ghost" id="wsay">듣기</button></div>';
+    '<div class="wcard"><div class="wen">' + esc(w.en) + '</div><div class="wko">' + esc(w.ko) + '</div>' + (sp ? '<div class="wsp">' + esc(spellShow(w.en)) + '</div>' : '') + '<button class="ghost" id="wsay">듣기</button></div>';
   if (state === 'send') h += '<p class="wait">듣고 있어요. 잠깐만 기다려 주세요…</p>';
   else if (state === 'rec') h += '<div class="rec"><span class="dot"></span><b id="time">0:00</b><div class="meter"><i id="lv"></i></div></div><div class="btns"><button id="wstop">다 했어요</button></div>';
   else {
@@ -163,10 +172,10 @@ function drawWords(h, state, msg) {
       '<div class="btns">' + (i > 0 ? '<button class="ghost" id="wprev">이전</button>' : '') + '<button class="' + (clip ? 'ghost' : '') + '" id="wrec">' + (clip ? '다시 녹음' : '녹음') + '</button>' +
       (clip ? (i < N - 1 ? '<button id="wnext">다음 단어</button>' : '') : '') + '</div>' +
       (W.clips.filter(Boolean).length === N ? '<div class="btns"><button id="wsend">' + N + '개 다 보내기</button></div>' : '') +
-      '<p class="hint">' + how + '</p>';
+      (how ? '<p class="hint">' + how + '</p>' : '');
   }
   $('#app').innerHTML = h;
-  if ($('#wsay')) $('#wsay').onclick = () => say(w.en);
+  if ($('#wsay')) $('#wsay').onclick = () => say(sp ? spellSay(w.en) : w.en);
   if ($('#wprev')) $('#wprev').onclick = () => { W.i = i - 1; draw('idle'); };
   if ($('#wnext')) $('#wnext').onclick = () => { W.i = i + 1; draw('idle'); };
   if ($('#wrec')) $('#wrec').onclick = async () => {
@@ -198,7 +207,7 @@ function drawWords(h, state, msg) {
 }
 function finished() { return Q.c ? !!P.done : P.tries >= 2; }
 function draw(state, msg) {
-  const how = Q.c === 'spell' ? '단어마다 한 글자씩 말하고 마지막에 단어를 읽어요. (s q u i d, squid)' : Q.c === 'pron' ? '위에서부터 차례로 단어를 하나씩 또박또박 읽어요. 4번까지는 연습, 5번째가 최종이에요.' : '조용한 곳에서 글을 소리 내어 끝까지 읽어요. 1, 2번은 연습, 3번째가 최종이에요.';
+  const how = Q.c === 'spell' ? '단어마다 한 글자씩 말하고 마지막에 단어를 읽어요. (a-n-i-m-a-l, animal)' : Q.c === 'pron' ? '위에서부터 차례로 단어를 하나씩 또박또박 읽어요. 4번까지는 연습, 5번째가 최종이에요.' : '조용한 곳에서 글을 소리 내어 끝까지 읽어요. 1, 2번은 연습, 3번째가 최종이에요.';
   let h = '<h1>' + esc(K.title) + '</h1><div class="sub">' + (Q.c ? COURSE[Q.c] : '소리 내어 읽기') + (K.limit ? ', ' + (K.limit >= 60 ? Math.floor(K.limit / 60) + '분' + (K.limit % 60 ? ' ' + K.limit % 60 + '초' : '') : K.limit + '초') + ' 안에' : '') + '</div>';
   h += P.max > 2 ? (cnt() ? fbBox(P.fb2 || P.fb1, cnt()) + '<p class="hint">' + Math.min(cnt(), P.max) + ' / ' + P.max + '번 녹음했어요.</p>' : '') : fbBox(P.fb1, 1) + fbBox(P.fb2, 2);
   if (finished()) { const f = P.fb2 || P.fb1, sc = f && f.scores, fl = sc ? (sc.natural ? Math.round(((+sc.fluency || 0) + (+sc.natural || 0)) / 2) : +sc.fluency || 0) : 0, all5 = sc && +sc.pron >= 5 && fl >= 5 && +sc.voice >= 5;
