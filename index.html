@@ -73,6 +73,8 @@
   .or-sum { display: flex; gap: 28px; justify-content: center; margin: 16px 0; font-size: 17px; } .or-sum b { display: block; font-size: 24px; text-align: center; }
   .or-st { color: #d9dce1; letter-spacing: 2px; } .or-st em { font-style: normal; color: #f2b01e; }
   .or-hint { background: #fff8e8; border: 1px solid #f0dca8; border-radius: 10px; padding: 10px 14px; margin: 6px 0 10px; font-size: 16px; word-break: keep-all; }
+  .ms-nav { display: flex; gap: 10px; justify-content: center; margin: 18px 0 6px; } .ms-nav button { min-width: 120px; }
+  .ms-score { text-align: center; font-size: 17px; margin: 8px 0 4px; } .ms-score b { font-size: 30px; }
 </style>
 </head>
 <body>
@@ -361,9 +363,51 @@ function back() {
     }, 600);
   }, 300);
 }
+
+/* ───── 월말 스피킹 (#t=선생님&m=과제&s=학생): 선생님 폰으로 학생마다 녹음, 보내면 바로 100점 채점 (2026-12-22) ───── */
+let MS = null, MI = 0;
+function msDraw(state, msg) {
+  const x = MS.students[MI], r = x.rec, a = (r && r.ai) || {};
+  let h = '<h1>' + esc(x.name) + '</h1><div class="sub">' + esc(MS.title) + ' (' + (MI + 1) + ' / ' + MS.students.length + ')</div>';
+  const res = () => !r ? '' : r.score == null ? '<p class="warn">' + esc(a.why || r.err || '아직 채점하지 않았어요') + '. 다시 녹음해 주세요.</p>'
+    : '<div class="fb"><div class="ms-score">점수 <b>' + r.score + '점</b> / 100점</div>' + (a.p ? spkStars({ pron: a.p, fluency: a.f, voice: a.v }) : '') + (a.good ? '<p class="good">' + esc(a.good) + '</p>' : '') + (a.fix && a.fix.length ? '<div class="tips">' + tipRows(a.fix) + '</div>' : '') + '</div>';
+  if (state === 'rec') h += '<div class="text">' + esc(MS.text).replace(/\n/g, '<br>') + '</div><div class="rec"><span class="dot"></span><b id="time">0:00</b><div class="meter"><i id="lv"></i></div></div><div class="btns"><button id="stop">다 읽었어요</button></div>';
+  else if (state === 'got') h += '<audio controls src="' + URL.createObjectURL(rec.blob) + '"></audio>' + (rec.quiet ? '<p class="warn">목소리가 작게 들려요. 휴대폰을 학생 입 가까이 대고 다시 녹음하면 더 좋아요.</p>' : '') + '<div class="btns"><button class="ghost" id="again">다시 녹음</button><button id="send">보내기</button></div>';
+  else if (state === 'send') h += '<p class="wait">듣고 있어요. 잠깐만 기다려 주세요…</p>';
+  else h += res() + (msg ? '<p class="warn">' + esc(msg) + '</p>' : '') + (r ? '' : '<div class="text">' + esc(MS.text).replace(/\n/g, '<br>') + '</div>') +
+    '<div class="btns"><button id="start">' + (r ? '다시 녹음' : '녹음 시작') + '</button></div>';
+  if (state !== 'rec' && state !== 'send') h += '<div class="ms-nav"><button class="ghost" id="prev"' + (MI ? '' : ' disabled') + '>‹ 이전</button><button class="ghost" id="next"' + (MI < MS.students.length - 1 ? '' : ' disabled') + '>다음 ›</button></div>' +
+    '<div class="btns"><button class="ghost" id="back">학습관리로 돌아가기</button></div>';
+  $('#app').innerHTML = h; window.scrollTo(0, 0);
+  const mv = d => { if (state === 'got' && !confirm('보내지 않은 녹음이 있어요. 넘어갈까요?')) return; rec = null; MI += d; msDraw('idle'); };
+  if ($('#prev')) $('#prev').onclick = () => mv(-1);
+  if ($('#next')) $('#next').onclick = () => mv(1);
+  if ($('#back')) $('#back').onclick = back;
+  if ($('#start')) $('#start').onclick = async () => {
+    if (r && !confirm(x.name + ' 녹음을 새로 할까요? 보내면 이 녹음과 점수로 바뀌어요.')) return;
+    try { await recStart(lv => { const el = $('#lv'); if (el) el.style.width = Math.min(100, lv * 400) + '%'; }); }
+    catch (e) { return msDraw('idle', '마이크를 쓸 수 없어요. 주소창 옆 자물쇠나 설정에서 이 페이지의 마이크를 허용해 주세요.'); }
+    msDraw('rec');
+    timer = setInterval(() => { const el = $('#time'); if (el) el.textContent = fmt(Math.floor((Date.now() - REC.t0) / 1000)); if (Date.now() - REC.t0 > 600000) $('#stop') && $('#stop').click(); }, 250);
+  };
+  if ($('#stop')) $('#stop').onclick = () => { clearInterval(timer); rec = recStop(); if (!rec || rec.dur < 1.5) { rec = null; return msDraw('idle', '녹음이 너무 짧아요. 다시 해 주세요.'); } msDraw('got'); };
+  if ($('#again')) $('#again').onclick = () => { rec = null; msDraw('idle'); };
+  if ($('#send')) $('#send').onclick = () => {
+    msDraw('send');
+    const fr = new FileReader();
+    fr.onload = () => api({ api: 'mspkRecord', t: Q.t, m: Q.m, s: x.id, audio: fr.result, sec: rec.dur }).then(d => { rec = null; x.rec = d; msDraw('idle'); })
+      .catch(e => { msDraw('got'); alert(e.message); });
+    fr.readAsDataURL(rec.blob);
+  };
+}
 (async () => {
   if (Q.t && Q.o && Q.p) {
     await load(); return;
+  }
+  if (Q.t && Q.m) {
+    try { MS = await api({ api: 'mspkOpen', t: Q.t, m: Q.m }); MI = Math.max(0, MS.students.findIndex(y => y.id === Q.s)); if (!MS.students.length) throw new Error('녹음할 학생이 없어요.'); msDraw('idle'); }
+    catch (e) { $('#app').innerHTML = '<p class="warn">' + esc(e.message) + '</p>'; }
+    return;
   }
   if (!Q.t || !Q.k) { $('#app').innerHTML = '<p class="warn">학습관리 앱에서 [녹음하러 가기]를 눌러 들어와 줘.</p>'; return; }
   try {
